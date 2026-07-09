@@ -94,6 +94,9 @@ export function NdaForm({ values, onChange }: NdaFormProps) {
             checked={values.confidentialityTermType === "years"}
             onChange={() => set("confidentialityTermType", "years")}
           />
+          <label htmlFor="confidentialityYears" className="text-sm text-zinc-700 dark:text-zinc-300">
+            Expires
+          </label>
           <input
             type="text"
             aria-label="Term of confidentiality years"

@@ -19,4 +19,6 @@ COPY catalog.json ./catalog.json
 COPY --from=frontend-build /app/frontend/out ./static
 
 EXPOSE 8000
+VOLUME ["/data"]
+ENV PRELEGAL_DB_PATH=/data/prelegal.db
 CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -14,9 +14,11 @@ describe("DocumentChat", () => {
     render(
       <DocumentChat
         documentType={null}
+        documentId={null}
         values={null}
         onValuesChange={vi.fn()}
         onDocumentResolved={vi.fn()}
+        onDocumentIdChange={vi.fn()}
       />,
     );
 
@@ -28,15 +30,18 @@ describe("DocumentChat", () => {
       reply: "Great, let's draft a Mutual NDA.",
       documentType: "Mutual-NDA",
       fields: { governingLaw: "Delaware" },
+      documentId: 1,
     });
     const onDocumentResolved = vi.fn();
     const user = userEvent.setup();
     render(
       <DocumentChat
         documentType={null}
+        documentId={null}
         values={null}
         onValuesChange={vi.fn()}
         onDocumentResolved={onDocumentResolved}
+        onDocumentIdChange={vi.fn()}
       />,
     );
 
@@ -54,15 +59,18 @@ describe("DocumentChat", () => {
       reply: "Noted.",
       documentType: "Mutual-NDA",
       fields: { jurisdiction: "New Castle, DE" },
+      documentId: 1,
     });
     const onValuesChange = vi.fn();
     const user = userEvent.setup();
     render(
       <DocumentChat
         documentType="Mutual-NDA"
+        documentId={1}
         values={defaultNdaFormValues}
         onValuesChange={onValuesChange}
         onDocumentResolved={vi.fn()}
+        onDocumentIdChange={vi.fn()}
       />,
     );
 
@@ -76,15 +84,70 @@ describe("DocumentChat", () => {
     );
   });
 
+  it("reports a newly created documentId returned on the first turn", async () => {
+    vi.spyOn(chat, "sendChatMessage").mockResolvedValue({
+      reply: "Great, let's draft a Mutual NDA.",
+      documentType: "Mutual-NDA",
+      fields: { governingLaw: "Delaware" },
+      documentId: 42,
+    });
+    const onDocumentIdChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <DocumentChat
+        documentType={null}
+        documentId={null}
+        values={null}
+        onValuesChange={vi.fn()}
+        onDocumentResolved={vi.fn()}
+        onDocumentIdChange={onDocumentIdChange}
+      />,
+    );
+
+    await user.type(screen.getByPlaceholderText("Type your answer…"), "I need an NDA");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(onDocumentIdChange).toHaveBeenCalledWith(42));
+  });
+
+  it("does not re-report documentId when it is unchanged from the current prop", async () => {
+    vi.spyOn(chat, "sendChatMessage").mockResolvedValue({
+      reply: "Noted.",
+      documentType: "Mutual-NDA",
+      fields: { jurisdiction: "New Castle, DE" },
+      documentId: 1,
+    });
+    const onDocumentIdChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <DocumentChat
+        documentType="Mutual-NDA"
+        documentId={1}
+        values={defaultNdaFormValues}
+        onValuesChange={vi.fn()}
+        onDocumentResolved={vi.fn()}
+        onDocumentIdChange={onDocumentIdChange}
+      />,
+    );
+
+    await user.type(screen.getByPlaceholderText("Type your answer…"), "New Castle, DE");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(chat.sendChatMessage).toHaveBeenCalled());
+    expect(onDocumentIdChange).not.toHaveBeenCalled();
+  });
+
   it("shows an error message when the request fails", async () => {
     vi.spyOn(chat, "sendChatMessage").mockRejectedValue(new Error("boom"));
     const user = userEvent.setup();
     render(
       <DocumentChat
         documentType={null}
+        documentId={null}
         values={null}
         onValuesChange={vi.fn()}
         onDocumentResolved={vi.fn()}
+        onDocumentIdChange={vi.fn()}
       />,
     );
 

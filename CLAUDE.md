@@ -8,7 +8,7 @@ The available documents are covered in the catalog.json file in the project root
 
 @catalog.json
 
-The technical foundation (PL-4) is in place: a containerized FastAPI backend serving a statically-exported Next.js frontend, with a SQLite users table and placeholder signup/signin. An AI chat now drives document drafting for all 11 document types in the catalog (PL-5, PL-6). Real persisted auth is not yet built (see Implementation Status below).
+The technical foundation (PL-4) is in place: a containerized FastAPI backend serving a statically-exported Next.js frontend, with a SQLite users table and placeholder signup/signin. An AI chat now drives document drafting for all 11 document types in the catalog (PL-5, PL-6). Real JWT auth and per-user document persistence, plus a documents dashboard, are now in place (PL-7) — see Implementation Status below.
 
 ## Development process
 
@@ -29,7 +29,7 @@ There is an OPENROUTER_API_KEY in the .env file in the project root.
 The entire project should be packaged into a container (built with Podman; the `Dockerfile` is Podman/Docker-compatible, but project scripts invoke `podman`).  
 The backend should be in backend/ and be a uv project, using FastAPI.  
 The frontend should be in frontend/  
-The database should use SQLLite and be created from scratch each time the container is brought up, allowing for a users table with sign up and sign in.  
+The database uses SQLite. As of PL-7 it is backed by a persistent Podman volume (`prelegal-data:/data`) and the schema is created idempotently on startup rather than being wiped every boot — see Implementation Status.  
 Consider statically building the frontend and serving it via FastAPI, if that will work.  
 There should be scripts in scripts/ for:  
 ```bash
@@ -82,15 +82,28 @@ Backend available at http://localhost:8000
 - `catalog.json` is now also copied into the container image (`Dockerfile`) so `app/documents/catalog_data.py` can find it at runtime; it resolves the file from either the repo root (local `uv run`) or `/app` (inside the container), whichever exists
 - Start scripts (`scripts/start-*`) build with `podman build --pull=newer` so a stale locally-cached base image (Python/Node/uv) doesn't silently outlive newer upstream versions
 
+### Completed (PL-7)
+- Replaced the itsdangerous-signed placeholder cookie with a real JWT (PyJWT, HS256), still delivered as an HttpOnly/SameSite=Lax `session` cookie (no frontend-visible change to auth mechanics). The signing secret comes from a new required `JWT_SECRET_KEY` env var (in `.env`) instead of being regenerated in memory on every process start, so — combined with the DB now persisting — sessions survive container restarts. **One-time side effect of this deploy:** any cookie issued before this change fails to decode as a JWT and is treated as an invalid session (401), so already-signed-in users get logged out once and must sign in again; this is expected, not a bug.
+- `init_db()` no longer deletes and recreates the SQLite file on every boot — it's now idempotent (`CREATE TABLE IF NOT EXISTS`), so both the `users` table and the new `documents` table persist across restarts. The DB path is now overridable via `PRELEGAL_DB_PATH` (defaults to the previous in-repo path for local `uv run`/tests; set to `/data/prelegal.db` inside the container). The Dockerfile declares `VOLUME ["/data"]`, and all three start scripts (`start-mac.sh`, `start-linux.sh`, `start-windows.ps1`) create and mount a named Podman volume (`prelegal-data:/data`) so data survives `stop`/`start` cycles; the stop scripts intentionally don't touch the volume
+- New `documents` table (`user_id`, `document_type`, `values_json`, `status` `draft`/`finished`, timestamps) backed by `backend/app/documents_repo.py` (plain sqlite3 CRUD + JSON serialize/deserialize, no ORM) and exposed via `backend/app/documents_routes.py` at `/api/documents` (list/get/create/update), all scoped to the signed-in user and returning 404 (never 403) for another user's document to avoid leaking existence
+- `/api/chat/message` now accepts/returns an optional `documentId`: once a `documentType` is known, the backend auto-upserts the document's draft fields after every successful turn (no extra round-trip from the frontend) — the frontend only needs to track and resend the `documentId` it's given back
+- New frontend `/documents` dashboard (`frontend/app/documents/page.tsx`) listing a user's documents with draft/finished badges and timestamps, linking to `/?documentId=<id>` to resume a draft or view a finished document; `/` now reads that query param (wrapped in a `Suspense` boundary, required for static export) and pre-seeds chat/preview state from the saved document instead of always starting blank
+- New shared `AppHeader` component (`frontend/components/app-header.tsx`) replacing the header markup that used to live inline in `page.tsx`, used by both `/` and `/documents` for consistent nav ("New document" / "My documents"), sign-out, and (on `/` only) the Download PDF and "Mark as finished" actions — the latter is the only way a document transitions from `draft` to `finished` (chat auto-save always writes `draft`)
+- Stale "Mutual NDA Creator" page metadata fixed to reflect the general-purpose product
+
 ### Not yet built
 - Bespoke (non-generic) summary pages for documents whose real-world Cover Page/Order Form has structure a flat label/value list can't capture well (e.g. DPA's annexes, CSA/SLA's credit tables)
 - Bundling an addendum (SLA, AI Addendum, DPA) together with its base agreement in one session
-- JWT-based auth and document persistence (PL-7 territory)
+- Refresh tokens / token rotation (JWTs are long-lived, 7-day expiry, no refresh flow)
 
 ### Current API Endpoints
-- `POST /api/auth/signup` - Create new user account, sets session cookie
-- `POST /api/auth/signin` - Sign in with email/password, sets session cookie
+- `POST /api/auth/signup` - Create new user account, sets session cookie (JWT)
+- `POST /api/auth/signin` - Sign in with email/password, sets session cookie (JWT)
 - `POST /api/auth/signout` - Clear session cookie
 - `GET /api/auth/me` - Get current signed-in user
-- `POST /api/chat/message` - Send the full chat transcript and (once known) the `documentType`; get back the assistant's reply, the resolved `documentType`, and extracted field values for that document (requires sign-in)
+- `POST /api/chat/message` - Send the full chat transcript, the `documentType` (once known), and the `documentId` (once known); get back the assistant's reply, the resolved `documentType`, extracted field values, and the `documentId` of the auto-saved draft (requires sign-in)
+- `POST /api/documents` - Create a document (requires sign-in)
+- `GET /api/documents` - List the signed-in user's documents (requires sign-in)
+- `GET /api/documents/{id}` - Get one of the signed-in user's documents, 404 if not found or not owned (requires sign-in)
+- `PUT /api/documents/{id}` - Update a document's fields and/or status, 404 if not found or not owned (requires sign-in)
 - `GET /api/health` - Health check

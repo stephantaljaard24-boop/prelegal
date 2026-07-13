@@ -79,6 +79,8 @@ Backend available at http://localhost:8000
 - Frontend `lib/documents/` mirrors the same per-document shape (form values interface, defaults, field merge, markdown builder) plus a `registry.ts` the chat/page components dispatch through generically; `nda-chat.tsx`/`nda-preview.tsx`/`nda-types.ts`/`build-nda-document.ts` were folded into this structure (`document-chat.tsx`, `document-preview.tsx`, `documents/mutual-nda.ts`)
 - Only the Mutual NDA has a real fillable Cover Page in `templates/`; the other 10 document types render a generic label/value summary page (`documents/generic-cover-page.ts`) since no bespoke Cover Page/Order Form/Key Terms design exists in the repo for them yet
 - Addenda that presuppose a base agreement (SLA, AI Addendum) are drafted as standalone documents for now — no cross-document bundling
+- `catalog.json` is now also copied into the container image (`Dockerfile`) so `app/documents/catalog_data.py` can find it at runtime; it resolves the file from either the repo root (local `uv run`) or `/app` (inside the container), whichever exists
+- Start scripts (`scripts/start-*`) build with `podman build --pull=newer` so a stale locally-cached base image (Python/Node/uv) doesn't silently outlive newer upstream versions
 
 ### Not yet built
 - Bespoke (non-generic) summary pages for documents whose real-world Cover Page/Order Form has structure a flat label/value list can't capture well (e.g. DPA's annexes, CSA/SLA's credit tables)

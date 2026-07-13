@@ -1,14 +1,27 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AuthGate } from "@/components/auth-gate";
 import { NdaForm } from "@/components/nda-form";
 import { NdaPreview } from "@/components/nda-preview";
 import { buildFullNdaMarkdown } from "@/lib/build-nda-document";
+import { signout, type User } from "@/lib/auth";
 import { defaultNdaFormValues, type NdaFormValues } from "@/lib/nda-types";
 
 export default function Home() {
+  return <AuthGate>{(user) => <NdaCreator user={user} />}</AuthGate>;
+}
+
+function NdaCreator({ user }: { user: User }) {
+  const router = useRouter();
   const [values, setValues] = useState<NdaFormValues>(defaultNdaFormValues);
   const markdown = useMemo(() => buildFullNdaMarkdown(values), [values]);
+
+  async function handleSignOut() {
+    await signout();
+    router.replace("/login");
+  }
 
   return (
     <div className="flex flex-1 flex-col bg-zinc-50 dark:bg-black">
@@ -22,13 +35,23 @@ export default function Home() {
               Fill in the form to generate a Common Paper Mutual NDA.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-          >
-            Download PDF
-          </button>
+          <div className="flex items-center gap-4">
+            <span className="text-sm text-[#888888]">{user.email}</span>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="rounded-md border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Sign out
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+            >
+              Download PDF
+            </button>
+          </div>
         </div>
       </header>
 

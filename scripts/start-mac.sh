@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-docker build -t prelegal .
-docker rm -f prelegal-app >/dev/null 2>&1 || true
-docker run -d --name prelegal-app -p 8000:8000 --env-file .env prelegal
+podman build -t prelegal .
+podman rm -f prelegal-app >/dev/null 2>&1 || true
+podman run -d --name prelegal-app -p 8000:8000 --env-file .env prelegal
 
 echo "Prelegal is running at http://localhost:8000"

@@ -1,11 +1,22 @@
 Set-Location (Join-Path $PSScriptRoot "..")
 
-docker build -t prelegal .
-if ($LASTEXITCODE -ne 0) { throw "docker build failed" }
+podman info *> $null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Cannot connect to Podman."
+    Write-Host "Try:"
+    Write-Host "  podman machine start"
+    Write-Host "If no Podman machine exists or WSL has no distributions, run:"
+    Write-Host "  podman machine init"
+    Write-Host "  podman machine start"
+    throw "podman is not running"
+}
 
-docker rm -f prelegal-app | Out-Null
+podman build -t prelegal .
+if ($LASTEXITCODE -ne 0) { throw "podman build failed" }
 
-docker run -d --name prelegal-app -p 8000:8000 --env-file .env prelegal
-if ($LASTEXITCODE -ne 0) { throw "docker run failed" }
+podman rm -f prelegal-app | Out-Null
+
+podman run -d --name prelegal-app -p 8000:8000 --env-file .env prelegal
+if ($LASTEXITCODE -ne 0) { throw "podman run failed" }
 
 Write-Host "Prelegal is running at http://localhost:8000"

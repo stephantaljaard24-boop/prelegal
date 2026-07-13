@@ -8,7 +8,7 @@ The available documents are covered in the catalog.json file in the project root
 
 @catalog.json
 
-The technical foundation (PL-4) is in place: a Dockerized FastAPI backend serving a statically-exported Next.js frontend, with a SQLite users table and placeholder signup/signin. AI chat, all 11 document types, and real persisted auth are not yet built (see Implementation Status below).
+The technical foundation (PL-4) is in place: a containerized FastAPI backend serving a statically-exported Next.js frontend, with a SQLite users table and placeholder signup/signin. AI chat, all 11 document types, and real persisted auth are not yet built (see Implementation Status below).
 
 ## Development process
 
@@ -26,10 +26,10 @@ There is an OPENROUTER_API_KEY in the .env file in the project root.
 
 ## Technical design
 
-The entire project should be packaged into a Docker container.  
+The entire project should be packaged into a container (built with Podman; the `Dockerfile` is Podman/Docker-compatible, but project scripts invoke `podman`).  
 The backend should be in backend/ and be a uv project, using FastAPI.  
 The frontend should be in frontend/  
-The database should use SQLLite and be created from scratch each time the Docker container is brought up, allowing for a users table with sign up and sign in.  
+The database should use SQLLite and be created from scratch each time the container is brought up, allowing for a users table with sign up and sign in.  
 Consider statically building the frontend and serving it via FastAPI, if that will work.  
 There should be scripts in scripts/ for:  
 ```bash
@@ -57,7 +57,7 @@ Backend available at http://localhost:8000
 ## Implementation Status
 
 ### Completed (PL-4)
-- Docker multi-stage build (Node frontend build -> Python/uv backend runtime)
+- Multi-stage container build via Podman (Node frontend build -> Python/uv backend runtime); `Dockerfile` also works with `docker build` if preferred
 - FastAPI backend with SQLite (fresh DB, recreated on every app startup — no volume, no persistence across restarts)
 - Next.js static export (`output: 'export'`, `trailingSlash: true`) served by FastAPI at localhost:8000
 - Placeholder auth: signed HttpOnly session cookie (not JWT — see below), bcrypt password hashing, users table (id, email, password_hash, created_at)

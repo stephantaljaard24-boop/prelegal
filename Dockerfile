@@ -15,6 +15,7 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
 COPY backend/app ./app
+COPY catalog.json ./catalog.json
 COPY --from=frontend-build /app/frontend/out ./static
 
 EXPOSE 8000

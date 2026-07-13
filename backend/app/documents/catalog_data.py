@@ -1,7 +1,14 @@
 import json
 from pathlib import Path
 
-CATALOG_PATH = Path(__file__).resolve().parents[3] / "catalog.json"
+_APP_DIR = Path(__file__).resolve().parents[1]
+
+# Locally, backend/app/documents sits three levels under the repo root, where
+# catalog.json lives (see CLAUDE.md). In the container image only backend/app
+# is copied to /app/app, with catalog.json copied alongside it as /app/catalog.json
+# (see Dockerfile) -- one level up from the app package instead of three.
+_CANDIDATE_PATHS = [_APP_DIR.parents[1] / "catalog.json", _APP_DIR.parent / "catalog.json"]
+CATALOG_PATH = next((path for path in _CANDIDATE_PATHS if path.is_file()), _CANDIDATE_PATHS[0])
 
 # Maps a catalog.json "filename" (without extension) to the registry document
 # id we actually generate. The NDA cover page is not a standalone product --

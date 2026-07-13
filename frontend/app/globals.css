@@ -31,12 +31,12 @@ body {
     visibility: hidden;
   }
 
-  .nda-preview,
-  .nda-preview * {
+  .document-preview,
+  .document-preview * {
     visibility: visible;
   }
 
-  .nda-preview {
+  .document-preview {
     position: absolute;
     inset: 0;
     border: none;

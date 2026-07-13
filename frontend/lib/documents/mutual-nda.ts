@@ -1,11 +1,87 @@
-import { STANDARD_TERMS_TEMPLATE } from "./nda-standard-terms-template";
-import type { NdaFormValues } from "./nda-types";
+import { fallback } from "./generic-cover-page";
+import { mergeValue } from "./merge-helpers";
+import { STANDARD_TERMS_TEMPLATE } from "./mutual-nda-template";
 
-const PLACEHOLDER = "[Fill in]";
+export interface PartyDetails {
+  company: string;
+  printName: string;
+  title: string;
+  noticeAddress: string;
+  signatureName: string;
+  date: string;
+}
 
-function fallback(value: string): string {
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : PLACEHOLDER;
+export interface NdaFormValues {
+  purpose: string;
+  effectiveDate: string;
+  mndaTermType: "expires" | "perpetual";
+  mndaTermYears: string;
+  confidentialityTermType: "years" | "perpetual";
+  confidentialityTermYears: string;
+  governingLaw: string;
+  jurisdiction: string;
+  modifications: string;
+  party1: PartyDetails;
+  party2: PartyDetails;
+}
+
+const emptyParty: PartyDetails = {
+  company: "",
+  printName: "",
+  title: "",
+  noticeAddress: "",
+  signatureName: "",
+  date: "",
+};
+
+export const defaultNdaFormValues: NdaFormValues = {
+  purpose: "Evaluating whether to enter into a business relationship with the other party.",
+  effectiveDate: "",
+  mndaTermType: "expires",
+  mndaTermYears: "1",
+  confidentialityTermType: "years",
+  confidentialityTermYears: "1",
+  governingLaw: "",
+  jurisdiction: "",
+  modifications: "",
+  party1: { ...emptyParty },
+  party2: { ...emptyParty },
+};
+
+export type PartyFieldsExtraction = Partial<PartyDetails>;
+
+export type NdaFieldsExtraction = {
+  [K in keyof NdaFormValues]?: NdaFormValues[K] extends PartyDetails
+    ? PartyFieldsExtraction | null
+    : NdaFormValues[K] | null;
+};
+
+function mergeParty(current: PartyDetails, incoming: PartyFieldsExtraction | null | undefined): PartyDetails {
+  if (!incoming) return current;
+  return {
+    company: mergeValue(current.company, incoming.company),
+    printName: mergeValue(current.printName, incoming.printName),
+    title: mergeValue(current.title, incoming.title),
+    noticeAddress: mergeValue(current.noticeAddress, incoming.noticeAddress),
+    signatureName: mergeValue(current.signatureName, incoming.signatureName),
+    date: mergeValue(current.date, incoming.date),
+  };
+}
+
+export function mergeNdaFields(current: NdaFormValues, fields: NdaFieldsExtraction): NdaFormValues {
+  return {
+    purpose: mergeValue(current.purpose, fields.purpose),
+    effectiveDate: mergeValue(current.effectiveDate, fields.effectiveDate),
+    mndaTermType: mergeValue(current.mndaTermType, fields.mndaTermType),
+    mndaTermYears: mergeValue(current.mndaTermYears, fields.mndaTermYears),
+    confidentialityTermType: mergeValue(current.confidentialityTermType, fields.confidentialityTermType),
+    confidentialityTermYears: mergeValue(current.confidentialityTermYears, fields.confidentialityTermYears),
+    governingLaw: mergeValue(current.governingLaw, fields.governingLaw),
+    jurisdiction: mergeValue(current.jurisdiction, fields.jurisdiction),
+    modifications: mergeValue(current.modifications, fields.modifications),
+    party1: mergeParty(current.party1, fields.party1),
+    party2: mergeParty(current.party2, fields.party2),
+  };
 }
 
 /** Markdown table cells can't contain raw pipes or newlines. */
@@ -98,3 +174,11 @@ export function buildStandardTermsMarkdown(values: NdaFormValues): string {
 export function buildFullNdaMarkdown(values: NdaFormValues): string {
   return `${buildCoverPageMarkdown(values)}\n\n---\n\n${buildStandardTermsMarkdown(values)}`;
 }
+
+export const MUTUAL_NDA_DEFINITION = {
+  id: "Mutual-NDA",
+  catalogName: "Mutual Non-Disclosure Agreement",
+  defaultValues: defaultNdaFormValues,
+  mergeFields: mergeNdaFields,
+  buildMarkdown: buildFullNdaMarkdown,
+};

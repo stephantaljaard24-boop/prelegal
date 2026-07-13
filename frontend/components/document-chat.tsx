@@ -1,19 +1,26 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { mergeNdaFields, sendChatMessage, type ChatMessage } from "@/lib/chat";
-import type { NdaFormValues } from "@/lib/nda-types";
+import { sendChatMessage, type ChatMessage } from "@/lib/chat";
+import { getDocumentDefinition } from "@/lib/documents/registry";
 
 const GREETING =
-  "Hi! I'll help you put together a Mutual NDA. Let's start with the purpose — " +
-  "what are the two parties evaluating or discussing that requires confidentiality?";
+  "Hi! I can help you draft a legal document. What kind of agreement do you need, " +
+  "or tell me what you're trying to accomplish and I'll suggest one.";
 
-interface NdaChatProps {
-  values: NdaFormValues;
-  onChange: (values: NdaFormValues) => void;
+interface DocumentChatProps {
+  documentType: string | null;
+  values: unknown;
+  onValuesChange: (values: unknown) => void;
+  onDocumentResolved: (documentType: string, values: unknown) => void;
 }
 
-export function NdaChat({ values, onChange }: NdaChatProps) {
+export function DocumentChat({
+  documentType,
+  values,
+  onValuesChange,
+  onDocumentResolved,
+}: DocumentChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: "assistant", content: GREETING }]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -31,9 +38,19 @@ export function NdaChat({ values, onChange }: NdaChatProps) {
     setSending(true);
 
     try {
-      const { reply, fields } = await sendChatMessage(nextMessages);
+      const { reply, documentType: resolvedType, fields } = await sendChatMessage(nextMessages, documentType);
       setMessages([...nextMessages, { role: "assistant", content: reply }]);
-      onChange(mergeNdaFields(values, fields));
+
+      if (resolvedType && fields) {
+        const definition = getDocumentDefinition(resolvedType);
+        if (definition) {
+          if (documentType === resolvedType) {
+            onValuesChange(definition.mergeFields(values, fields));
+          } else {
+            onDocumentResolved(resolvedType, definition.mergeFields(definition.defaultValues, fields));
+          }
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong, please try again");
     } finally {

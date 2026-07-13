@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-podman build -t prelegal .
+podman build --pull=newer -t prelegal .
 podman rm -f prelegal-app >/dev/null 2>&1 || true
 podman run -d --name prelegal-app -p 8000:8000 --env-file .env prelegal
 

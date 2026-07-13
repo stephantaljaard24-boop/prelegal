@@ -11,7 +11,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "podman is not running"
 }
 
-podman build -t prelegal .
+podman build --pull=newer -t prelegal .
 if ($LASTEXITCODE -ne 0) { throw "podman build failed" }
 
 podman rm -f prelegal-app | Out-Null

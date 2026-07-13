@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Home from "./page";
-import { defaultNdaFormValues } from "@/lib/nda-types";
 import * as auth from "@/lib/auth";
 import * as chat from "@/lib/chat";
 
@@ -16,41 +15,55 @@ describe("Home", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders the chat and a live preview reflecting the default values", async () => {
+  it("shows a generic heading and an empty preview before a document type is known", async () => {
     vi.spyOn(auth, "me").mockResolvedValue({ id: 1, email: "a@example.com" });
     render(<Home />);
 
-    expect(await screen.findByRole("region", { name: "NDA chat" })).toBeInTheDocument();
-    const preview = screen.getByRole("region", { name: "NDA preview" });
-    expect(
-      within(preview).getAllByText(new RegExp(defaultNdaFormValues.purpose)),
-    ).not.toHaveLength(0);
+    expect(await screen.findByRole("region", { name: "Document chat" })).toBeInTheDocument();
+    expect(screen.getByText("Draft an Agreement")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled();
   });
 
-  it("updates the preview once the chat returns extracted fields", async () => {
+  it("switches the header and preview to the resolved document once the chat identifies it", async () => {
     vi.spyOn(auth, "me").mockResolvedValue({ id: 1, email: "a@example.com" });
     vi.spyOn(chat, "sendChatMessage").mockResolvedValue({
-      reply: "Got it, thanks!",
-      fields: { governingLaw: "X" },
+      reply: "Let's draft a Mutual NDA.",
+      documentType: "Mutual-NDA",
+      fields: { governingLaw: "Delaware" },
     });
     const user = userEvent.setup();
     render(<Home />);
 
     const input = await screen.findByPlaceholderText("Type your answer…");
-    await user.type(input, "Delaware law please");
+    await user.type(input, "I need an NDA");
     await user.click(screen.getByRole("button", { name: "Send" }));
 
-    const preview = screen.getByRole("region", { name: "NDA preview" });
-    await waitFor(() => expect(within(preview).getByText(/Governing Law: X/)).toBeInTheDocument());
+    const banner = screen.getByRole("banner");
+    await waitFor(() =>
+      expect(within(banner).getByText("Mutual Non-Disclosure Agreement")).toBeInTheDocument(),
+    );
+    const preview = screen.getByRole("region", { name: "Document preview" });
+    expect(within(preview).getByText(/Governing Law: Delaware/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeEnabled();
   });
 
-  it("invokes window.print when Download PDF is clicked", async () => {
+  it("invokes window.print when Download PDF is clicked once a document is resolved", async () => {
     vi.spyOn(auth, "me").mockResolvedValue({ id: 1, email: "a@example.com" });
+    vi.spyOn(chat, "sendChatMessage").mockResolvedValue({
+      reply: "Let's draft a Mutual NDA.",
+      documentType: "Mutual-NDA",
+      fields: {},
+    });
     const user = userEvent.setup();
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
     render(<Home />);
 
-    await user.click(await screen.findByRole("button", { name: "Download PDF" }));
+    const input = await screen.findByPlaceholderText("Type your answer…");
+    await user.type(input, "I need an NDA");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Download PDF" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Download PDF" }));
 
     expect(printSpy).toHaveBeenCalledTimes(1);
   });

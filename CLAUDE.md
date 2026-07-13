@@ -8,7 +8,7 @@ The available documents are covered in the catalog.json file in the project root
 
 @catalog.json
 
-The technical foundation (PL-4) is in place: a containerized FastAPI backend serving a statically-exported Next.js frontend, with a SQLite users table and placeholder signup/signin. An AI chat now drives the Mutual NDA flow (PL-5). The other 10 document types and real persisted auth are not yet built (see Implementation Status below).
+The technical foundation (PL-4) is in place: a containerized FastAPI backend serving a statically-exported Next.js frontend, with a SQLite users table and placeholder signup/signin. An AI chat now drives document drafting for all 11 document types in the catalog (PL-5, PL-6). Real persisted auth is not yet built (see Implementation Status below).
 
 ## Development process
 
@@ -72,8 +72,17 @@ Backend available at http://localhost:8000
 - Stateless design: the frontend holds the full message history in React state and resends it each turn; nothing chat-related is persisted server-side, consistent with the fresh-DB-per-boot design
 - `nda-form.tsx`/`party-fields.tsx` and their tests removed (superseded by the chat flow)
 
+### Completed (PL-6)
+- Generalized the single-document NDA chat into a document-agnostic flow covering all 11 registry document types derived from the 12 catalog entries (the NDA Cover Page catalog entry is the fillable half of the Mutual NDA, not a standalone product, so it maps to the same document as the Mutual NDA entry)
+- Backend `app/documents/` holds one module per document type (Pydantic extraction schema + chat/extraction system prompts + `DocumentDefinition`), registered in `app/documents/__init__.py`'s `DOCUMENT_REGISTRY`; `app/documents/classification.py` builds a classification prompt from `catalog.json` at import time
+- `/api/chat/message` now accepts an optional `documentType`. When absent, a Structured Outputs classification call picks a `documentId` from the catalog, or returns `documentId: null` with a conversational `reply` — either asking a clarifying question or, if the user asked for something outside the catalog, explaining that and suggesting the closest supported document by name. Once a document type is known (from this call or echoed back by the frontend), the existing two-call reply/extraction flow runs against that document's prompts and schema
+- Frontend `lib/documents/` mirrors the same per-document shape (form values interface, defaults, field merge, markdown builder) plus a `registry.ts` the chat/page components dispatch through generically; `nda-chat.tsx`/`nda-preview.tsx`/`nda-types.ts`/`build-nda-document.ts` were folded into this structure (`document-chat.tsx`, `document-preview.tsx`, `documents/mutual-nda.ts`)
+- Only the Mutual NDA has a real fillable Cover Page in `templates/`; the other 10 document types render a generic label/value summary page (`documents/generic-cover-page.ts`) since no bespoke Cover Page/Order Form/Key Terms design exists in the repo for them yet
+- Addenda that presuppose a base agreement (SLA, AI Addendum) are drafted as standalone documents for now — no cross-document bundling
+
 ### Not yet built
-- Support for document types beyond the Mutual NDA (PL-6 territory)
+- Bespoke (non-generic) summary pages for documents whose real-world Cover Page/Order Form has structure a flat label/value list can't capture well (e.g. DPA's annexes, CSA/SLA's credit tables)
+- Bundling an addendum (SLA, AI Addendum, DPA) together with its base agreement in one session
 - JWT-based auth and document persistence (PL-7 territory)
 
 ### Current API Endpoints
@@ -81,5 +90,5 @@ Backend available at http://localhost:8000
 - `POST /api/auth/signin` - Sign in with email/password, sets session cookie
 - `POST /api/auth/signout` - Clear session cookie
 - `GET /api/auth/me` - Get current signed-in user
-- `POST /api/chat/message` - Send the full chat transcript, get back the assistant's reply and extracted Mutual NDA field values (requires sign-in)
+- `POST /api/chat/message` - Send the full chat transcript and (once known) the `documentType`; get back the assistant's reply, the resolved `documentType`, and extracted field values for that document (requires sign-in)
 - `GET /api/health` - Health check

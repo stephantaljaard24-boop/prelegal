@@ -1,6 +1,6 @@
 /**
  * Common Paper Mutual NDA Standard Terms (Version 1.0), CC BY 4.0.
- * Copied from ../../templates/Mutual-NDA.md with the `coverpage_link` spans
+ * Copied from ../../../templates/Mutual-NDA.md with the `coverpage_link` spans
  * replaced by tokens that get filled in from the Cover Page values.
  */
 export const STANDARD_TERMS_TEMPLATE = `# Standard Terms

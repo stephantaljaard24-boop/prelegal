@@ -1,32 +1,43 @@
-import { describe, expect, it } from "vitest";
-import { mergeNdaFields } from "./chat";
-import { defaultNdaFormValues } from "./nda-types";
+// @vitest-environment node
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { sendChatMessage } from "./chat";
+import * as authModule from "./auth";
 
-describe("mergeNdaFields", () => {
-  it("overwrites a field when the AI provides a new value", () => {
-    const merged = mergeNdaFields(defaultNdaFormValues, { governingLaw: "Delaware" });
-    expect(merged.governingLaw).toBe("Delaware");
+describe("sendChatMessage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it("keeps the existing value when the AI returns null", () => {
-    const current = { ...defaultNdaFormValues, governingLaw: "Delaware" };
-    const merged = mergeNdaFields(current, { governingLaw: null });
-    expect(merged.governingLaw).toBe("Delaware");
+  it("posts the messages and documentType to the chat endpoint", async () => {
+    const requestSpy = vi.spyOn(authModule, "request").mockResolvedValue({
+      reply: "Got it",
+      documentType: "CSA",
+      fields: { provider: "Acme" },
+    });
+
+    await sendChatMessage([{ role: "user", content: "hi" }], "CSA");
+
+    expect(requestSpy).toHaveBeenCalledWith("/api/chat/message", {
+      method: "POST",
+      body: JSON.stringify({ messages: [{ role: "user", content: "hi" }], documentType: "CSA" }),
+    });
   });
 
-  it("keeps the existing value when the AI returns an empty string", () => {
-    const current = { ...defaultNdaFormValues, governingLaw: "Delaware" };
-    const merged = mergeNdaFields(current, { governingLaw: "" });
-    expect(merged.governingLaw).toBe("Delaware");
-  });
+  it("sends documentType null before a document type has been resolved", async () => {
+    const requestSpy = vi
+      .spyOn(authModule, "request")
+      .mockResolvedValue({ reply: "Which document?", documentType: null, fields: null });
 
-  it("merges individual party fields without clobbering unmentioned ones", () => {
-    const current = {
-      ...defaultNdaFormValues,
-      party1: { ...defaultNdaFormValues.party1, company: "Acme Inc." },
-    };
-    const merged = mergeNdaFields(current, { party1: { title: "CEO" } });
-    expect(merged.party1.company).toBe("Acme Inc.");
-    expect(merged.party1.title).toBe("CEO");
+    await sendChatMessage([{ role: "user", content: "I need a contract" }], null);
+
+    expect(requestSpy).toHaveBeenCalledWith(
+      "/api/chat/message",
+      expect.objectContaining({
+        body: JSON.stringify({
+          messages: [{ role: "user", content: "I need a contract" }],
+          documentType: null,
+        }),
+      }),
+    );
   });
 });

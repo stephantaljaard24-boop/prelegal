@@ -1,9 +1,10 @@
-import secrets
+import os
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import bcrypt
+import jwt
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
-from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from app.db import get_connection
 from app.schemas import SigninRequest, SignupRequest, UserOut
@@ -12,12 +13,14 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 SESSION_COOKIE_NAME = "session"
 SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7  # 7 days
+JWT_ALGORITHM = "HS256"
 
-# Placeholder auth: signed cookie carrying the user id, generated fresh per
-# process. Good enough to prove the users table + login flow end-to-end;
-# PL-7 replaces this with real JWTs.
-_SECRET_KEY = secrets.token_urlsafe(32)
-_serializer = URLSafeTimedSerializer(_SECRET_KEY)
+
+def get_jwt_secret() -> str:
+    key = os.environ.get("JWT_SECRET_KEY")
+    if not key:
+        raise RuntimeError("JWT_SECRET_KEY environment variable is required")
+    return key
 
 
 def _hash_password(password: str) -> str:
@@ -29,7 +32,14 @@ def _verify_password(password: str, password_hash: str) -> bool:
 
 
 def _set_session_cookie(response: Response, user_id: int) -> None:
-    token = _serializer.dumps({"user_id": user_id})
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id),
+        "user_id": user_id,
+        "iat": now,
+        "exp": now + timedelta(seconds=SESSION_MAX_AGE_SECONDS),
+    }
+    token = jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -44,8 +54,10 @@ def get_current_user(session: str | None = Cookie(default=None)) -> UserOut:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
 
     try:
-        data = _serializer.loads(session, max_age=SESSION_MAX_AGE_SECONDS)
-    except BadSignature:
+        data = jwt.decode(session, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired")
+    except jwt.InvalidTokenError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid session")
 
     conn = get_connection()

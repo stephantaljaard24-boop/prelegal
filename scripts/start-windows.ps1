@@ -16,7 +16,9 @@ if ($LASTEXITCODE -ne 0) { throw "podman build failed" }
 
 podman rm -f prelegal-app | Out-Null
 
-podman run -d --name prelegal-app -p 8000:8000 --env-file .env prelegal
+podman volume create prelegal-data | Out-Null
+
+podman run -d --name prelegal-app -p 8000:8000 --env-file .env -v prelegal-data:/data prelegal
 if ($LASTEXITCODE -ne 0) { throw "podman run failed" }
 
 Write-Host "Prelegal is running at http://localhost:8000"

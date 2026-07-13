@@ -10,16 +10,20 @@ const GREETING =
 
 interface DocumentChatProps {
   documentType: string | null;
+  documentId: number | null;
   values: unknown;
   onValuesChange: (values: unknown) => void;
   onDocumentResolved: (documentType: string, values: unknown) => void;
+  onDocumentIdChange: (documentId: number) => void;
 }
 
 export function DocumentChat({
   documentType,
+  documentId,
   values,
   onValuesChange,
   onDocumentResolved,
+  onDocumentIdChange,
 }: DocumentChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: "assistant", content: GREETING }]);
   const [input, setInput] = useState("");
@@ -38,7 +42,12 @@ export function DocumentChat({
     setSending(true);
 
     try {
-      const { reply, documentType: resolvedType, fields } = await sendChatMessage(nextMessages, documentType);
+      const {
+        reply,
+        documentType: resolvedType,
+        fields,
+        documentId: resolvedDocumentId,
+      } = await sendChatMessage(nextMessages, documentType, documentId);
       setMessages([...nextMessages, { role: "assistant", content: reply }]);
 
       if (resolvedType && fields) {
@@ -50,6 +59,10 @@ export function DocumentChat({
             onDocumentResolved(resolvedType, definition.mergeFields(definition.defaultValues, fields));
           }
         }
+      }
+
+      if (resolvedDocumentId != null && resolvedDocumentId !== documentId) {
+        onDocumentIdChange(resolvedDocumentId);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong, please try again");

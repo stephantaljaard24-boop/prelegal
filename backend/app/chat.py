@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from litellm import completion
 
+from app import documents_repo
 from app.auth import get_current_user
 from app.documents import get_definition
 from app.documents.classification import (
@@ -49,6 +50,7 @@ def send_message(body: ChatRequest, current_user: UserOut = Depends(get_current_
                 reply=classification.reply or DEFAULT_CLARIFYING_REPLY,
                 documentType=None,
                 fields=None,
+                documentId=None,
             )
         document_id = classification.documentId
 
@@ -88,4 +90,18 @@ def send_message(body: ChatRequest, current_user: UserOut = Depends(get_current_
     except Exception as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, _LLM_UNAVAILABLE_DETAIL) from exc
 
-    return ChatResponse(reply=reply, documentType=document_id, fields=fields.model_dump())
+    field_values = fields.model_dump()
+    document_row = documents_repo.upsert_document(
+        document_id=body.documentId,
+        user_id=current_user.id,
+        document_type=document_id,
+        fields=field_values,
+        status="draft",
+    )
+
+    return ChatResponse(
+        reply=reply,
+        documentType=document_id,
+        fields=field_values,
+        documentId=document_row.id,
+    )

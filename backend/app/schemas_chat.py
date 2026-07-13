@@ -11,9 +11,11 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
     documentType: Optional[str] = None
+    documentId: Optional[int] = None
 
 
 class ChatResponse(BaseModel):
     reply: str
     documentType: Optional[str] = None
     fields: Optional[dict[str, Any]] = None
+    documentId: Optional[int] = None

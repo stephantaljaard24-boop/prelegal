@@ -4,15 +4,21 @@ import userEvent from "@testing-library/user-event";
 import Home from "./page";
 import * as auth from "@/lib/auth";
 import * as chat from "@/lib/chat";
+import * as documentsApi from "@/lib/documents-api";
+import { defaultNdaFormValues } from "@/lib/documents/mutual-nda";
 
 const replace = vi.fn();
+let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
+  usePathname: () => "/",
+  useSearchParams: () => searchParams,
 }));
 
 describe("Home", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    searchParams = new URLSearchParams();
   });
 
   it("shows a generic heading and an empty preview before a document type is known", async () => {
@@ -73,5 +79,42 @@ describe("Home", () => {
     render(<Home />);
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+  });
+
+  it("loads and pre-seeds an existing document when a documentId query param is present", async () => {
+    searchParams = new URLSearchParams({ documentId: "42" });
+    vi.spyOn(auth, "me").mockResolvedValue({ id: 1, email: "a@example.com" });
+    vi.spyOn(documentsApi, "getDocument").mockResolvedValue({
+      id: 42,
+      documentType: "Mutual-NDA",
+      status: "draft",
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+      fields: { ...defaultNdaFormValues, governingLaw: "Delaware" },
+    });
+    render(<Home />);
+
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+
+    await waitFor(() => expect(documentsApi.getDocument).toHaveBeenCalledWith(42));
+    const banner = await screen.findByRole("banner");
+    await waitFor(() =>
+      expect(within(banner).getByText("Mutual Non-Disclosure Agreement")).toBeInTheDocument(),
+    );
+    const preview = screen.getByRole("region", { name: "Document preview" });
+    expect(within(preview).getByText(/Governing Law: Delaware/)).toBeInTheDocument();
+  });
+
+  it("shows an error and a link back to My documents when loading an existing document fails", async () => {
+    searchParams = new URLSearchParams({ documentId: "42" });
+    vi.spyOn(auth, "me").mockResolvedValue({ id: 1, email: "a@example.com" });
+    vi.spyOn(documentsApi, "getDocument").mockRejectedValue(new Error("Document not found"));
+    render(<Home />);
+
+    expect(await screen.findByText("Document not found")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to My documents" })).toHaveAttribute(
+      "href",
+      "/documents",
+    );
   });
 });

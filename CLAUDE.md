@@ -8,7 +8,7 @@ The available documents are covered in the catalog.json file in the project root
 
 @catalog.json
 
-The technical foundation (PL-4) is in place: a containerized FastAPI backend serving a statically-exported Next.js frontend, with a SQLite users table and placeholder signup/signin. AI chat, all 11 document types, and real persisted auth are not yet built (see Implementation Status below).
+The technical foundation (PL-4) is in place: a containerized FastAPI backend serving a statically-exported Next.js frontend, with a SQLite users table and placeholder signup/signin. An AI chat now drives the Mutual NDA flow (PL-5). The other 10 document types and real persisted auth are not yet built (see Implementation Status below).
 
 ## Development process
 
@@ -61,13 +61,18 @@ Backend available at http://localhost:8000
 - FastAPI backend with SQLite (fresh DB, recreated on every app startup — no volume, no persistence across restarts)
 - Next.js static export (`output: 'export'`, `trailingSlash: true`) served by FastAPI at localhost:8000
 - Placeholder auth: signed HttpOnly session cookie (not JWT — see below), bcrypt password hashing, users table (id, email, password_hash, created_at)
-- Mutual NDA creator page gated behind sign-in; existing form/preview/PDF-via-print behavior unchanged
+- Mutual NDA creator page gated behind sign-in; PDF-via-print behavior unchanged
 - Start/stop scripts for Mac, Linux, Windows (`scripts/`)
 
 **Note on auth:** PL-4's signup/signin/signout/me endpoints are intentionally minimal (signed cookie, no JWT, no document persistence) to prove the foundation end-to-end. A later ticket is expected to upgrade this to real JWT auth and add document persistence — do not assume that work is done until it has its own ticket and status entry here.
 
+### Completed (PL-5)
+- Replaced the Mutual NDA form with a freeform AI chat (`NdaChat`): the assistant asks about the NDA fields conversationally, and the live preview updates as fields are confirmed
+- Backend `/api/chat/message` endpoint (gated by the existing session cookie) makes two Cerebras/gpt-oss-120b calls per turn via LiteLLM/OpenRouter — one for the conversational reply, one Structured Outputs call to extract the current best-known field values from the transcript
+- Stateless design: the frontend holds the full message history in React state and resends it each turn; nothing chat-related is persisted server-side, consistent with the fresh-DB-per-boot design
+- `nda-form.tsx`/`party-fields.tsx` and their tests removed (superseded by the chat flow)
+
 ### Not yet built
-- AI chat interface (PL-5 territory: LiteLLM via OpenRouter/Cerebras, structured outputs)
 - Support for document types beyond the Mutual NDA (PL-6 territory)
 - JWT-based auth and document persistence (PL-7 territory)
 
@@ -76,4 +81,5 @@ Backend available at http://localhost:8000
 - `POST /api/auth/signin` - Sign in with email/password, sets session cookie
 - `POST /api/auth/signout` - Clear session cookie
 - `GET /api/auth/me` - Get current signed-in user
+- `POST /api/chat/message` - Send the full chat transcript, get back the assistant's reply and extracted Mutual NDA field values (requires sign-in)
 - `GET /api/health` - Health check

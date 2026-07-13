@@ -1,0 +1,84 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { mergeNdaFields, sendChatMessage, type ChatMessage } from "@/lib/chat";
+import type { NdaFormValues } from "@/lib/nda-types";
+
+const GREETING =
+  "Hi! I'll help you put together a Mutual NDA. Let's start with the purpose — " +
+  "what are the two parties evaluating or discussing that requires confidentiality?";
+
+interface NdaChatProps {
+  values: NdaFormValues;
+  onChange: (values: NdaFormValues) => void;
+}
+
+export function NdaChat({ values, onChange }: NdaChatProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>([{ role: "assistant", content: GREETING }]);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const content = input.trim();
+    if (!content || sending) return;
+
+    const nextMessages = [...messages, { role: "user" as const, content }];
+    setMessages(nextMessages);
+    setInput("");
+    setError(null);
+    setSending(true);
+
+    try {
+      const { reply, fields } = await sendChatMessage(nextMessages);
+      setMessages([...nextMessages, { role: "assistant", content: reply }]);
+      onChange(mergeNdaFields(values, fields));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong, please try again");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        {messages.map((message, index) => (
+          <div key={index} className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
+            <p
+              className={
+                message.role === "user"
+                  ? "max-w-[80%] rounded-lg bg-[#753991] px-3 py-2 text-sm text-white"
+                  : "max-w-[80%] rounded-lg bg-zinc-100 px-3 py-2 text-sm text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
+              }
+            >
+              {message.content}
+            </p>
+          </div>
+        ))}
+        {sending && <p className="text-sm text-[#888888]">Thinking…</p>}
+      </div>
+
+      {error && <p className="px-4 pb-2 text-sm text-red-600">{error}</p>}
+
+      <form onSubmit={handleSubmit} className="flex gap-2 border-t border-zinc-200 p-3 dark:border-zinc-800">
+        <input
+          type="text"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          placeholder="Type your answer…"
+          disabled={sending}
+          className="flex-1 rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+        />
+        <button
+          type="submit"
+          disabled={sending || !input.trim()}
+          className="rounded-md bg-[#753991] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+        >
+          Send
+        </button>
+      </form>
+    </div>
+  );
+}

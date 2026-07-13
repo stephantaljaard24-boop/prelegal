@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGate } from "@/components/auth-gate";
-import { NdaForm } from "@/components/nda-form";
+import { NdaChat } from "@/components/nda-chat";
 import { NdaPreview } from "@/components/nda-preview";
 import { buildFullNdaMarkdown } from "@/lib/build-nda-document";
 import { signout, type User } from "@/lib/auth";
@@ -32,7 +32,7 @@ function NdaCreator({ user }: { user: User }) {
               Mutual NDA Creator
             </h1>
             <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              Fill in the form to generate a Common Paper Mutual NDA.
+              Chat with the assistant to generate a Common Paper Mutual NDA.
             </p>
           </div>
           <div className="flex items-center gap-4">
@@ -56,8 +56,8 @@ function NdaCreator({ user }: { user: User }) {
       </header>
 
       <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-8 px-6 py-8 lg:grid-cols-2">
-        <section aria-label="NDA form" className="print:hidden">
-          <NdaForm values={values} onChange={setValues} />
+        <section aria-label="NDA chat" className="print:hidden lg:h-[calc(100vh-10rem)]">
+          <NdaChat values={values} onChange={setValues} />
         </section>
         <section aria-label="NDA preview">
           <NdaPreview markdown={markdown} />

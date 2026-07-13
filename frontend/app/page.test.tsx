@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import Home from "./page";
 import { defaultNdaFormValues } from "@/lib/nda-types";
 import * as auth from "@/lib/auth";
+import * as chat from "@/lib/chat";
 
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -15,29 +16,32 @@ describe("Home", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders the form and a live preview reflecting the default values", async () => {
+  it("renders the chat and a live preview reflecting the default values", async () => {
     vi.spyOn(auth, "me").mockResolvedValue({ id: 1, email: "a@example.com" });
     render(<Home />);
 
-    expect(await screen.findByRole("region", { name: "NDA form" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "NDA chat" })).toBeInTheDocument();
     const preview = screen.getByRole("region", { name: "NDA preview" });
     expect(
       within(preview).getAllByText(new RegExp(defaultNdaFormValues.purpose)),
     ).not.toHaveLength(0);
   });
 
-  it("updates the preview live as the form is edited", async () => {
+  it("updates the preview once the chat returns extracted fields", async () => {
     vi.spyOn(auth, "me").mockResolvedValue({ id: 1, email: "a@example.com" });
+    vi.spyOn(chat, "sendChatMessage").mockResolvedValue({
+      reply: "Got it, thanks!",
+      fields: { governingLaw: "X" },
+    });
     const user = userEvent.setup();
     render(<Home />);
 
-    const governingLaw = await screen.findByLabelText("Governing Law (state)");
-    // A single keystroke is enough to prove the preview is wired to form state;
-    // each keystroke re-renders and re-parses the full markdown preview.
-    await user.type(governingLaw, "X");
+    const input = await screen.findByPlaceholderText("Type your answer…");
+    await user.type(input, "Delaware law please");
+    await user.click(screen.getByRole("button", { name: "Send" }));
 
     const preview = screen.getByRole("region", { name: "NDA preview" });
-    expect(within(preview).getByText(/Governing Law: X/)).toBeInTheDocument();
+    await waitFor(() => expect(within(preview).getByText(/Governing Law: X/)).toBeInTheDocument());
   });
 
   it("invokes window.print when Download PDF is clicked", async () => {
